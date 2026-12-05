@@ -11,7 +11,7 @@
   "devDependencies": {
     "@getpaseo/plugin": "^0.15.4",
     "@types/bun": "latest",
-    "@types/react": "~19.3.0",
+    "@types/react": "~19.3.3",
     "react": "19.3.1",
     "react-native": "0.88.1",
     "typescript": "^7.0.2"
