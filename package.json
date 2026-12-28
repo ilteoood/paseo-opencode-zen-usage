@@ -9,7 +9,7 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@getpaseo/plugin": "^0.21.6",
+    "@getpaseo/plugin": "^0.22.4",
     "@types/bun": "latest",
     "@types/react": "~19.3.4",
     "react": "19.3.1",
