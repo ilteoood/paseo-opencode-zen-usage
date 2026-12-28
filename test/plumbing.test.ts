@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,14 +59,14 @@ const credential = (overrides: Partial<Credential> = {}): Credential => ({
 
 describe("credential store", () => {
 	test("returns null when no file exists", async () => {
-		expect(await loadCredential()).toBeNull();
+		assert.strictEqual(await loadCredential(), null);
 	});
 
 	test("round-trips a credential through disk with mode 0600", async () => {
 		const c = credential();
 		await saveCredential(c);
 		const restored = await loadCredential();
-		expect(restored).toEqual(c);
+		assert.deepStrictEqual(restored, c);
 	});
 
 	test("returns null when stored file is corrupt", async () => {
@@ -73,14 +74,14 @@ describe("credential store", () => {
 		const path = credPath();
 		await fs.mkdir(path.replace(/\/cred\.json$/, ""), { recursive: true });
 		await fs.writeFile(path, "not-json");
-		expect(await loadCredential()).toBeNull();
+		assert.strictEqual(await loadCredential(), null);
 	});
 
 	test("clears credential idempotently", async () => {
 		await saveCredential(credential());
 		await clearCredential();
 		await clearCredential();
-		expect(await loadCredential()).toBeNull();
+		assert.strictEqual(await loadCredential(), null);
 	});
 });
 
@@ -89,18 +90,18 @@ describe("postForm", () => {
 		responses.push({ status: 200, body: { ok: true } });
 		await postForm(`${CONSOLE}/auth/device/code`, { client_id: "x" });
 		const call = calls[0]!;
-		expect(call.url).toBe(`${CONSOLE}/auth/device/code`);
-		expect(call.init?.method).toBe("POST");
-		expect(call.init?.headers).toMatchObject({
+		assert.strictEqual(call.url, `${CONSOLE}/auth/device/code`);
+		assert.strictEqual(call.init?.method, "POST");
+		assert.partialDeepStrictEqual(call.init?.headers, {
 			"Content-Type": "application/x-www-form-urlencoded",
 			"User-Agent": "paseo-opencode-zen-usage/0.1.0",
 		});
-		expect(call.init?.body).toBe("client_id=x");
+		assert.strictEqual(call.init?.body, "client_id=x");
 	});
 
 	test("throws HttpError on non-2xx", async () => {
 		responses.push({ status: 500, body: { message: "boom" } });
-		await expect(postForm(`${CONSOLE}/auth/device/code`, {})).rejects.toBeInstanceOf(HttpError);
+		await assert.rejects(postForm(`${CONSOLE}/auth/device/code`, {}), HttpError);
 	});
 
 	test("accepts HTTP 400 when allowHttp400 is set", async () => {
@@ -110,7 +111,7 @@ describe("postForm", () => {
 			{ grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: "dc" },
 			{ allowHttp400: true },
 		);
-		expect(poll.error).toBe("authorization_pending");
+		assert.strictEqual(poll.error, "authorization_pending");
 	});
 });
 
@@ -121,19 +122,19 @@ describe("exchangeDeviceCode", () => {
 			body: { access_token: "acc", refresh_token: "ref", expires_in: 3600 },
 		});
 		const result = await exchangeDeviceCode("dc");
-		expect(result.kind).toBe("token");
+		assert.strictEqual(result.kind, "token");
 		if (result.kind === "token") {
-			expect(result.data.access_token).toBe("acc");
-			expect(result.data.expires_in).toBe(3600);
+			assert.strictEqual(result.data.access_token, "acc");
+			assert.strictEqual(result.data.expires_in, 3600);
 		}
 	});
 
 	test("parses an error response (authorization_pending)", async () => {
 		responses.push({ status: 400, body: { error: "authorization_pending" } });
 		const result = await exchangeDeviceCode("dc");
-		expect(result.kind).toBe("error");
+		assert.strictEqual(result.kind, "error");
 		if (result.kind === "error") {
-			expect(result.data.error).toBe("authorization_pending");
+			assert.strictEqual(result.data.error, "authorization_pending");
 		}
 	});
 });
@@ -146,9 +147,9 @@ describe("refreshAccessToken", () => {
 		});
 		await refreshAccessToken("old-ref");
 		const call = calls[0]!;
-		expect(call.init?.method).toBe("POST");
-		expect(call.init?.body).toContain("grant_type=refresh_token");
-		expect(call.init?.body).toContain("refresh_token=old-ref");
+		assert.strictEqual(call.init?.method, "POST");
+		assert.match(String(call.init?.body), /grant_type=refresh_token/);
+		assert.match(String(call.init?.body), /refresh_token=old-ref/);
 	});
 });
 
@@ -158,15 +159,16 @@ describe("fetchWithWorkspace", () => {
 		responses.push({ status: 200, body: [{ policyID: "p" }] });
 		await fetchWithWorkspace<unknown[]>(`${CONSOLE}/api/policies/current-budgets`, "tok", "wrk_1");
 		const call = calls[0]!;
-		expect((call.init?.headers as Record<string, string>).Authorization).toBe("Bearer tok");
-		expect((call.init?.headers as Record<string, string>)["x-org-id"]).toBe("wrk_1");
+		assert.strictEqual((call.init!.headers as Record<string, string>).Authorization, "Bearer tok");
+		assert.strictEqual((call.init!.headers as Record<string, string>)["x-org-id"], "wrk_1");
 	});
 
 	test("rejects with HttpError on non-2xx", async () => {
 		responses.push({ status: 403, body: { _tag: "Forbidden" } });
-		await expect(
+		await assert.rejects(
 			fetchWithWorkspace(`${CONSOLE}/api/policies/current-budgets`, "tok", "wrk_1"),
-		).rejects.toBeInstanceOf(HttpError);
+			HttpError,
+		);
 	});
 });
 
@@ -175,8 +177,8 @@ describe("ensureFreshCredential", () => {
 		const c = credential({ expires: Date.now() + 10 * 60_000 });
 		await saveCredential(c);
 		const fresh = await ensureFreshCredential(c);
-		expect(fresh).toEqual(c);
-		expect(calls).toHaveLength(0);
+		assert.deepStrictEqual(fresh, c);
+		assert.strictEqual(calls.length, 0);
 	});
 
 	test("exchanges refresh_token when within 60 s of expiry", async () => {
@@ -187,11 +189,11 @@ describe("ensureFreshCredential", () => {
 			body: { access_token: "rotated-acc", refresh_token: "rotated-ref", expires_in: 3600 },
 		});
 		const fresh = await ensureFreshCredential(c);
-		expect(fresh?.access).toBe("rotated-acc");
-		expect(fresh?.refresh).toBe("rotated-ref");
-		expect(fresh?.expires).toBeGreaterThan(Date.now() + 3_500_000);
+		assert.strictEqual(fresh?.access, "rotated-acc");
+		assert.strictEqual(fresh?.refresh, "rotated-ref");
+		assert.ok((fresh?.expires ?? 0) > Date.now() + 3_500_000);
 		const stored = await loadCredential();
-		expect(stored?.access).toBe("rotated-acc");
+		assert.strictEqual(stored?.access, "rotated-acc");
 	});
 
 	test("clears the credential and returns null when the refresh fails", async () => {
@@ -199,7 +201,7 @@ describe("ensureFreshCredential", () => {
 		await saveCredential(c);
 		responses.push({ status: 400, body: { error: "invalid_grant" } });
 		const fresh = await ensureFreshCredential(c);
-		expect(fresh).toBeNull();
-		expect(await loadCredential()).toBeNull();
+		assert.strictEqual(fresh, null);
+		assert.strictEqual(await loadCredential(), null);
 	});
 });

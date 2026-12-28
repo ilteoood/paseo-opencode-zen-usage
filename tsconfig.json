@@ -14,7 +14,7 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
-    "types": ["bun", "react"]
+    "types": ["node", "react"]
   },
   "include": ["index.client.tsx", "index.server.ts", "client", "server", "shared", "test"]
 }

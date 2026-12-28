@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,14 +64,14 @@ describe("startDeviceSession", () => {
 	test("emits pending state with the verification URL at console origin", async () => {
 		responses.push({ status: 200, body: START_BODY });
 		const state = await startDeviceSession(now);
-		expect(state.status).toBe("pending");
-		expect(state.verificationUri).toBe(`https://opencode.ai${VERIFICATION_PATH}`);
-		expect(state.userCode).toBe("ABCD-EFGH");
-		expect(state.pollIntervalSeconds).toBe(1);
-		expect(state.expiresAt).toBe(now + 600_000);
+		assert.strictEqual(state.status, "pending");
+		assert.strictEqual(state.verificationUri, `https://opencode.ai${VERIFICATION_PATH}`);
+		assert.strictEqual(state.userCode, "ABCD-EFGH");
+		assert.strictEqual(state.pollIntervalSeconds, 1);
+		assert.strictEqual(state.expiresAt, now + 600_000);
 		const call = calls[0];
-		expect(call?.url).toBe(`${CONSOLE}/auth/device/code`);
-		expect(call?.body?.get("client_id")).toBe("paseo-opencode-zen-usage");
+		assert.strictEqual(call?.url, `${CONSOLE}/auth/device/code`);
+		assert.strictEqual(call?.body?.get("client_id"), "paseo-opencode-zen-usage");
 	});
 });
 
@@ -84,7 +85,7 @@ describe("pollDeviceSession", () => {
 		await startDeviceSession(now);
 		queuePending();
 		const state = await pollDeviceSession(now + 2_000);
-		expect(state.status).toBe("pending");
+		assert.strictEqual(state.status, "pending");
 	});
 
 	test("transitions to connected on token receipt and persists cred with decoded email", async () => {
@@ -99,11 +100,11 @@ describe("pollDeviceSession", () => {
 			},
 		});
 		const state = await pollDeviceSession(now + 5_000);
-		expect(state.status).toBe("connected");
-		expect(state.identityEmail).toBe("alice@example.com");
+		assert.strictEqual(state.status, "connected");
+		assert.strictEqual(state.identityEmail, "alice@example.com");
 		const stored = await loadCredential();
-		expect(stored?.identity.email).toBe("alice@example.com");
-		expect(stored?.refresh).toBe("rotating");
+		assert.strictEqual(stored?.identity.email, "alice@example.com");
+		assert.strictEqual(stored?.refresh, "rotating");
 	});
 
 	test("transitions to denied on access_denied", async () => {
@@ -111,15 +112,15 @@ describe("pollDeviceSession", () => {
 		await startDeviceSession(now);
 		responses.push({ status: 400, body: { error: "access_denied", error_description: "no thanks" } });
 		const state = await pollDeviceSession(now + 5_000);
-		expect(state.status).toBe("denied");
-		expect(state.error).toBe("no thanks");
+		assert.strictEqual(state.status, "denied");
+		assert.strictEqual(state.error, "no thanks");
 	});
 
 	test("marks expired when deadline passes", async () => {
 		responses.push({ status: 200, body: START_BODY });
 		await startDeviceSession(now);
 		const state = await pollDeviceSession(now + 601_000);
-		expect(state.status).toBe("expired");
+		assert.strictEqual(state.status, "expired");
 	});
 
 	test("slow_down grows the polling interval", async () => {
@@ -128,8 +129,8 @@ describe("pollDeviceSession", () => {
 		responses.push({ status: 400, body: { error: "slow_down" } });
 		queuePending();
 		const state = await pollDeviceSession(now + 5_000);
-		expect(state.status).toBe("pending");
-		expect(state.pollIntervalSeconds).toBeGreaterThanOrEqual(5);
+		assert.strictEqual(state.status, "pending");
+		assert.ok((state.pollIntervalSeconds ?? 0) >= 5);
 	});
 
 	test("discarded session after disconnect does not save the credential", async () => {
@@ -145,8 +146,8 @@ describe("pollDeviceSession", () => {
 		});
 		await disconnect();
 		const state = await pollDeviceSession(now + 5_000);
-		expect(state.status).toBe("idle");
-		expect(await loadCredential()).toBeNull();
+		assert.strictEqual(state.status, "idle");
+		assert.strictEqual(await loadCredential(), null);
 	});
 
 	test("falls back to account.email when the top-level claim is missing", async () => {
@@ -161,11 +162,11 @@ describe("pollDeviceSession", () => {
 			},
 		});
 		const state = await pollDeviceSession(now + 5_000);
-		expect(state.status).toBe("connected");
-		expect(state.identityEmail).toBe("nested@example.com");
+		assert.strictEqual(state.status, "connected");
+		assert.strictEqual(state.identityEmail, "nested@example.com");
 		const stored = await loadCredential();
-		expect(stored?.identity.email).toBe("nested@example.com");
-		expect(stored?.identity.sub).toBe("user_nested");
+		assert.strictEqual(stored?.identity.email, "nested@example.com");
+		assert.strictEqual(stored?.identity.sub, "user_nested");
 	});
 
 	test("falls back to sub when no email claim is present", async () => {
@@ -180,11 +181,11 @@ describe("pollDeviceSession", () => {
 			},
 		});
 		const state = await pollDeviceSession(now + 5_000);
-		expect(state.status).toBe("connected");
-		expect(state.identityEmail).toBeNull();
+		assert.strictEqual(state.status, "connected");
+		assert.strictEqual(state.identityEmail, null);
 		const stored = await loadCredential();
-		expect(stored?.identity.email).toBeNull();
-		expect(stored?.identity.sub).toBe("user_subonly");
+		assert.strictEqual(stored?.identity.email, null);
+		assert.strictEqual(stored?.identity.sub, "user_subonly");
 	});
 });
 
@@ -197,12 +198,12 @@ describe("disconnect", () => {
 			body: { access_token: accessTokenJws({ email: "bob@example.com", sub: "user_bob" }), refresh_token: "r", expires_in: 3600 },
 		});
 		await pollDeviceSession(now + 1_000);
-		expect(await loadCredential()).not.toBeNull();
+		assert.notStrictEqual(await loadCredential(), null);
 		const result = await disconnect();
-		expect(result.ok).toBe(true);
-		expect(await loadCredential()).toBeNull();
+		assert.strictEqual(result.ok, true);
+		assert.strictEqual(await loadCredential(), null);
 	});
-test("preserves any selection.json across disconnect", async () => {
+	test("preserves any selection.json across disconnect", async () => {
 		responses.push({ status: 200, body: START_BODY });
 		await startDeviceSession(now);
 		responses.push({
@@ -211,10 +212,10 @@ test("preserves any selection.json across disconnect", async () => {
 		});
 		await pollDeviceSession(now + 1_000);
 		await saveSelection(["wrk_a", "wrk_b"]);
-		expect(await loadSelection()).toEqual({ workspaceIds: ["wrk_a", "wrk_b"] });
+		assert.deepStrictEqual(await loadSelection(), { workspaceIds: ["wrk_a", "wrk_b"] });
 		const result = await disconnect();
-		expect(result.ok).toBe(true);
-		expect(await loadCredential()).toBeNull();
-		expect(await loadSelection()).toEqual({ workspaceIds: ["wrk_a", "wrk_b"] });
+		assert.strictEqual(result.ok, true);
+		assert.strictEqual(await loadCredential(), null);
+		assert.deepStrictEqual(await loadSelection(), { workspaceIds: ["wrk_a", "wrk_b"] });
 	});
 });
