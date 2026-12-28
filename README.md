@@ -119,15 +119,15 @@ server/plumbing.ts         fetch + token refresh
 server/types.ts            response interfaces
 shared/schema.ts           zod schemas (usage input, connect/workspace state)
 shared/connect.ts          RPC contracts
-test/                      bun test suite with mocked globalThis.fetch
+test/                      node:test suite with mocked globalThis.fetch
 ```
 
 ## Tests
 
 ```sh
-bun install
-bun run typecheck
-bun test
+npm ci
+npm run typecheck
+npm test
 ```
 
 The suite mocks `globalThis.fetch`, points `XDG_DATA_HOME` at a tempdir, and
